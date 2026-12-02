@@ -20,3 +20,7 @@ playwright/.cache/
 playwright/.auth/
 
 *.log
+
+# Supabase local state and CLI credentials
+/supabase/.branches/
+/supabase/.env*
