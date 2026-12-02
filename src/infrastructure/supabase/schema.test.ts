@@ -251,4 +251,123 @@ describe('migração e isolamento PostgreSQL', () => {
       '42501',
     );
   });
+
+  it.each(['0', '-1', '1.005', 'NaN', 'Infinity', '9007199254740992'])(
+    'backend rejeita preço inválido %s sem arredondar',
+    async (price) => {
+      await asUser(A);
+      await rejectsSql(
+        "insert into products(name, price_cents) values ('Inválido', $1)",
+        [price],
+        '23514',
+      );
+    },
+  );
+
+  it('aceita o limite seguro em centavos', async () => {
+    await asUser(A);
+    expect(
+      (
+        await db.query(
+          "insert into products(name, price_cents) values ('Limite', 9007199254740991) returning price_cents::text",
+        )
+      ).rows,
+    ).toEqual([{ price_cents: '9007199254740991' }]);
+  });
+
+  it('rejeita nome vazio, telefone inválido e exclusão de usuário referenciado', async () => {
+    await asUser(A);
+    await rejectsSql(
+      "insert into customers(name, phone) values (' ', '+5511999999999')",
+      [],
+      '23514',
+    );
+    await rejectsSql(
+      "insert into customers(name, phone) values ('Fictício', 'abc')",
+      [],
+      '23514',
+    );
+    await db.exec('reset role');
+    await rejectsSql('delete from auth.users where id = $1', [A], '23001');
+  });
+
+  it('FK composta rejeita vínculo de venda com cliente de outra conta', async () => {
+    await rejectsSql(
+      'update sales set customer_id = $1 where id = $2',
+      [id(1, 'b'), id(3)],
+      '23503',
+    );
+  });
+
+  it('FKs compostas rejeitam vínculos cruzados nos itens e parcelas', async () => {
+    await rejectsSql(
+      'update sale_items set product_id = $1 where id = $2',
+      [id(2, 'b'), id(4)],
+      '23503',
+    );
+    await rejectsSql(
+      'update installments set sale_id = $1 where id = $2',
+      [id(3, 'b'), id(5)],
+      '23503',
+    );
+    await rejectsSql(
+      'update financial_events set sale_id = $1 where id = $2',
+      [id(3, 'b'), id(7)],
+      '23503',
+    );
+  });
+
+  it('pagamento só referencia parcela da mesma venda e conta', async () => {
+    await rejectsSql(
+      'update payments set installment_id = $1 where id = $2',
+      [id(5, 'b'), id(6)],
+      '23503',
+    );
+    await db.query(
+      `insert into sales(id, owner_id, customer_id, customer_name, customer_phone, kind, total_cents)
+      values ($1,$2,$3,'Fictício','+5511999999999','installment',100)`,
+      [id(9), A, id(1)],
+    );
+    await rejectsSql(
+      'update payments set sale_id = $1 where id = $2',
+      [id(9), id(6)],
+      '23503',
+    );
+  });
+
+  it('rejeita repetição de chave de pagamento e número de parcela', async () => {
+    await rejectsSql(
+      `insert into payments(owner_id, sale_id, installment_id, kind, amount_cents, paid_on, idempotency_key)
+      values ($1,$2,$3,'installment',1,'2026-12-01',$4)`,
+      [A, id(3), id(5), id(8)],
+      '23505',
+    );
+    await rejectsSql(
+      `insert into installments(owner_id, sale_id, number, original_amount_cents, amount_cents, original_due_on, due_on)
+      values ($1,$2,1,1,1,'2027-01-31','2027-01-31')`,
+      [A, id(3)],
+      '23505',
+    );
+  });
+
+  it('rejeita entrada igual ao total, quantidade fracionária e datas inválidas', async () => {
+    await rejectsSql(
+      'update sales set down_payment_cents = total_cents',
+      [],
+      '23514',
+    );
+    await rejectsSql('update sale_items set quantity = 1.5', [], '23514');
+    await rejectsSql(
+      "update installments set due_on = '2027-02-29'",
+      [],
+      '22008',
+    );
+    await rejectsSql(
+      "update installments set due_on = 'infinity'",
+      [],
+      '23514',
+    );
+    await rejectsSql('update payments set amount_cents = 0', [], '23514');
+    await rejectsSql('update payments set installment_id = null', [], '23514');
+  });
 });
