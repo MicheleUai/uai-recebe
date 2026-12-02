@@ -53,7 +53,14 @@ notificações no celular e computador.
 ## Git
 - Fluxo: feature/* -> develop -> test -> main.
 - Conventional Commits.
-- Commits pequenos e objetivos.
+- Máximo de 200 linhas alteradas por commit, somando adições e exclusões.
+- Preferir commits entre 50 e 150 linhas; commits menores são permitidos.
+- Commits pequenos, atômicos e com responsabilidade única.
+- Referenciar a Issue correspondente no corpo, quando aplicável (Refs #N).
+- Antes de cada commit, verificar git diff --cached --check e --numstat.
+- Exceções somente mediante aprovação explícita e independente, conforme docs/commit-policy.md.
+- Arquivos gerados contam integralmente; binários exigem exceção aprovada.
+- Preservar os commits individuais no merge; não usar squash ou reescrever o histórico.
 - Não realizar push ou merge sem autorização.
 
 ## Economia de tokens
