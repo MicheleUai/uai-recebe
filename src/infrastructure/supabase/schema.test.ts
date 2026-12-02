@@ -164,4 +164,91 @@ describe('migração e isolamento PostgreSQL', () => {
       await rejectsSql(`update ${table} set owner_id = $1`, [B], '42501');
     });
   }
+
+  it('dono pode cadastrar, consultar, editar e inativar cliente e produto', async () => {
+    await asUser(A);
+    const customer = await db.query<{ owner_id: string }>(
+      "insert into customers(name, phone) values ('Novo fictício', '+5511888888888') returning owner_id",
+    );
+    expect(customer.rows[0].owner_id).toBe(A);
+    await db.query(
+      "insert into products(name, price_cents) values ('Novo fictício', 1999)",
+    );
+    expect(
+      (
+        await db.query(
+          'update customers set active = false where id = $1 returning id',
+          [id(1)],
+        )
+      ).rows,
+    ).toHaveLength(1);
+    expect(
+      (
+        await db.query(
+          'update products set price_cents = 20000, active = false where id = $1 returning id',
+          [id(2)],
+        )
+      ).rows,
+    ).toHaveLength(1);
+    expect((await db.query('select customer_name from sales')).rows).toEqual([
+      { customer_name: 'Cliente fictício' },
+    ]);
+    expect(
+      (await db.query('select unit_price_cents::text from sale_items')).rows,
+    ).toEqual([{ unit_price_cents: '10000' }]);
+  });
+
+  it('B não altera cadastros de A; RLS protege também com grants ampliados acidentalmente', async () => {
+    await db.exec(
+      'grant insert(owner_id), update(owner_id) on customers to authenticated',
+    );
+    await asUser(B);
+    expect(
+      (
+        await db.query(
+          "update customers set name = 'Invasão' where id = $1 returning id",
+          [id(1)],
+        )
+      ).rows,
+    ).toEqual([]);
+    await rejectsSql(
+      "insert into customers(owner_id, name, phone) values ($1, 'Invasão', '+5511999999999')",
+      [A],
+      '42501',
+    );
+    await rejectsSql(
+      'update customers set owner_id = $1 where id = $2',
+      [A, id(1, 'b')],
+      '42501',
+    );
+  });
+
+  it('RLS não permite escrita financeira mesmo se um grant for ampliado', async () => {
+    await db.exec('grant insert, update on sales to authenticated');
+    await asUser(A);
+    await rejectsSql(
+      "insert into sales(owner_id, customer_id, customer_name, customer_phone, kind, total_cents) values ($1,$2,'Fictício','+5511999999999','cash',100)",
+      [A, id(1)],
+      '42501',
+    );
+    expect(
+      (await db.query('update sales set total_cents = 1 returning id')).rows,
+    ).toEqual([]);
+  });
+
+  it('cadastros não aceitam identidade ausente nem troca de proprietário', async () => {
+    await asUser('');
+    await rejectsSql(
+      "insert into products(name, price_cents) values ('Fictício', 100)",
+      [],
+      '42501',
+    );
+    await db.exec('reset role');
+    await asUser(A);
+    await rejectsSql(
+      'update products set owner_id = $1 where id = $2',
+      [B, id(2)],
+      '42501',
+    );
+  });
 });
