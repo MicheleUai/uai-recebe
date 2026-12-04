@@ -158,3 +158,9 @@ separada; esta implementação não encerra a Issue #5.
 - Duas tentativas de build com configuração privilegiada sintética foram rejeitadas antes de gerar bundle e sem imprimir a chave.
 - gitignore verificado para ambientes, chaves e estado local; .env.example permanece versionável.
 - Nenhuma migração remota, commit, push, merge ou alteração no domínio foi realizada.
+
+## Autenticação adicionada na Issue #6
+
+A composição do cliente, interface de acesso e sessão estão implementadas.
+Ver `docs/authentication.md` e `docs/auth-remote-validation.md`. Os limites
+de escrita financeira e as políticas da migração original permanecem intactos.
