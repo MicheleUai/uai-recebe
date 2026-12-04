@@ -20,5 +20,9 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: false,
     timeout: 30_000,
+    env: {
+      VITE_SUPABASE_URL: 'https://auth.example.test',
+      VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_synthetic_e2e',
+    },
   },
 });
